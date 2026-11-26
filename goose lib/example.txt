@@ -1,0 +1,42 @@
+#include <iostream>
+#include <cstdint>
+#include "goose.cpp" << 1th!
+#include "goose.h" << 2th!
+
+using namespace std;
+using namespace goose;
+
+int main() {
+    // 1. Keep permanent data BEFORE goose_on; so reset() never wipes it
+    float* weights = new float[1000];
+    weights[0] = 2.5f;
+    float final_outputs[3];
+
+    goose_on; // 3. Turn on Goose (64-byte aligned, multi-MB blocks active)
+
+    for (int round = 0; round < 3; round++) {
+        // Allocate an 8 MB tensor (2,000,000 floats) — stays inside Goose with zero leaks
+        float* big_tensor = new float[2000000];
+        big_tensor[0] = weights[0] * (round + 1);
+
+        // Verify 64-byte SIMD alignment (prints 1 for true)
+        bool is_aligned = (reinterpret_cast<uintptr_t>(big_tensor) % 64 == 0);
+
+        // Save the result into permanent memory before wiping
+        final_outputs[round] = big_tensor[0];
+
+        cout << "Round " << round
+             << " | Aligned: " << is_aligned
+             << " | RAM in Goose: " << used() << " bytes\n";
+
+        reset(); // 4. Bottom of loop: wipes all 8 MB for the next round
+    }
+
+    goose_off; // 5. Bottom of main(): frees all blocks back to the OS
+
+    cout << "RAM after goose_off: " << used() << " bytes\n";
+    cout << "Saved Round 2 output: " << final_outputs[2] << "\n";
+
+    delete[] weights; // Free permanent memory allocated before goose_on;
+    return 0;
+}
